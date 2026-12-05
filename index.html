@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Top 9 Secuencia</title>
+    <style>
+        body { font-family: sans-serif; margin: 12px; background: #121212; color: #ffffff; }
+        h2 { font-size: 20px; text-align: center; margin: 5px 0 12px 0; color: #e0e0e0; }
+        
+        .teclado { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
+        .btn-num { padding: 12px 0; font-size: 18px; font-weight: bold; border: none; border-radius: 6px; color: white; cursor: pointer; }
+        .btn-num:active { transform: scale(0.94); }
+        .cero { grid-column: span 6; background: #008000; }
+        .rojo { background: #c62828; }
+        .negro { background: #2c2c2c; border: 1px solid #444; }
+
+        .controles { display: flex; gap: 8px; margin-bottom: 15px; }
+        .btn-accion { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; color: white; }
+        .btn-deshacer { background: #d97706; }
+        .btn-limpiar { background: #4b5563; }
+
+        .caja-resultado { background: #1e1e1e; border-radius: 8px; padding: 12px; margin-bottom: 15px; text-align: center; border: 1px solid #333; }
+        .titulo-res { font-size: 16px; color: #aaa; margin-bottom: 10px; }
+        .titulo-res strong { color: #fff; font-size: 20px; }
+        
+        table { width: 100%; border-collapse: collapse; background: #252525; border-radius: 6px; overflow: hidden; }
+        td { border-bottom: 1px solid #333; padding: 10px; font-size: 22px; font-weight: bold; text-align: center; color: #4ade80; }
+        tr:last-child td { border-bottom: none; }
+
+        .historial-box { margin-top: 10px; }
+        label { font-size: 13px; color: #888; display: block; margin-bottom: 4px; }
+        textarea { width: 100%; height: 80px; background: #1e1e1e; color: #ccc; border: 1px solid #333; border-radius: 6px; padding: 8px; font-size: 14px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+    <h2>Top 9 tras el último</h2>
+
+    <div class="teclado" id="teclado"></div>
+
+    <div class="controles">
+        <button class="btn-accion btn-deshacer" id="btnDeshacer">Borrar último</button>
+        <button class="btn-accion btn-limpiar" id="btnLimpiar">Limpiar lista</button>
+    </div>
+
+    <div class="caja-resultado">
+        <div class="titulo-res" id="info">Toca un número o pega tu lista abajo</div>
+        <table id="tabla" style="display:none;">
+            <tbody id="cuerpoTabla"></tbody>
+        </table>
+    </div>
+
+    <div class="historial-box">
+        <label>Historial (el primero a la izquierda es el último que salió):</label>
+        <textarea id="datos"></textarea>
+    </div>
+
+    <script>
+        const rojas = new Array(1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36);
+        let historial = new Array();
+
+        const teclado = document.getElementById('teclado');
+        for (let i = 0; i <= 36; i++) {
+            const btn = document.createElement('button');
+            btn.innerText = i;
+            if (i === 0) {
+                btn.className = 'btn-num cero';
+            } else {
+                btn.className = rojas.includes(i) ? 'btn-num rojo' : 'btn-num negro';
+            }
+            btn.addEventListener('click', () => agregarNumero(i));
+            teclado.appendChild(btn);
+        }
+
+        document.getElementById('btnDeshacer').addEventListener('click', deshacer);
+        document.getElementById('btnLimpiar').addEventListener('click', limpiarTodo);
+        document.getElementById('datos').addEventListener('input', procesarTexto);
+
+        window.addEventListener('load', () => {
+            try {
+                const guardado = localStorage.getItem('historial_numeros');
+                if (guardado) {
+                    document.getElementById('datos').value = guardado;
+                    procesarTexto();
+                }
+            } catch (e) {}
+        });
+
+        function agregarNumero(num) {
+            historial.unshift(num);
+            actualizarVista();
+        }
+
+        function deshacer() {
+            if (historial.length > 0) {
+                historial.shift();
+                actualizarVista();
+            }
+        }
+
+        function limpiarTodo() {
+            if (confirm("¿Seguro que quieres borrar toda la lista?")) {
+                historial = new Array();
+                actualizarVista();
+            }
+        }
+
+        function procesarTexto() {
+            const texto = document.getElementById('datos').value;
+            historial = texto.split(/[\s,]+/).filter(n => n !== "" && !isNaN(n)).map(Number);
+            try {
+                localStorage.setItem('historial_numeros', historial.join(' '));
+            } catch (e) {}
+            calcularTop9();
+        }
+
+        function actualizarVista() {
+            const textoHistorial = historial.join(' ');
+            document.getElementById('datos').value = textoHistorial;
+            try {
+                localStorage.setItem('historial_numeros', textoHistorial);
+            } catch (e) {}
+            calcularTop9();
+        }
+
+        function calcularTop9() {
+            const info = document.getElementById('info');
+            const tabla = document.getElementById('tabla');
+            const cuerpo = document.getElementById('cuerpoTabla');
+            cuerpo.innerHTML = "";
+
+            if (historial.length < 2) {
+                info.innerHTML = historial.length === 1 
+                    ? "Último: <strong>" + historial.at(0) + "</strong> (sin historial previo)" 
+                    : "Toca un número o pega tu lista abajo";
+                tabla.style.display = "none";
+                return;
+            }
+
+            const ultimoSalido = historial.at(0);
+            const conteo = new Map();
+
+            for (let i = 1; i < historial.length; i++) {
+                if (historial.at(i) === ultimoSalido) {
+                    const siguiente = historial.at(i - 1);
+                    conteo.set(siguiente, (conteo.get(siguiente) || 0) + 1);
+                }
+            }
+
+            const ranking = Array.from(conteo.entries())
+                .map(par => ({ num: par.at(0), freq: par.at(1) }))
+                .sort((a, b) => b.freq - a.freq)
+                .slice(0, 9);
+
+            if (ranking.length === 0) {
+                info.innerHTML = "Último: <strong>" + ultimoSalido + "</strong> (no había salido antes)";
+                tabla.style.display = "none";
+                return;
+            }
+
+            info.innerHTML = "Último: <strong>" + ultimoSalido + "</strong> — Siguientes más frecuentes:";
+            tabla.style.display = "table";
+
+            ranking.forEach(item => {
+                cuerpo.innerHTML += "<tr><td>" + item.num + "</td></tr>";
+            });
+        }
+    </script>
+
+</body>
+</html>
